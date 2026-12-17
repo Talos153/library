@@ -48,7 +48,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	bookHandler := handler.NewBookHandler(bookRepo)
+	bookHandler := handler.NewBookHandler(bookRepo, issueRepo)
 	userHandler := handler.NewUserHandler(userRepo, issueRepo)
 	issueHandler := handler.NewIssueHandler(bookRepo, userRepo, issueRepo)
 	authHandler := handler.NewAuthHandler(userRepo, cfg)
@@ -72,6 +72,7 @@ func main() {
 	admin.Use(middleware.RequireAdmin)
 	admin.HandleFunc("/books", bookHandler.Create).Methods("POST")
 	admin.HandleFunc("/books/{id}", bookHandler.Update).Methods("PUT")
+	admin.HandleFunc("/books/{id}", bookHandler.Delete).Methods("DELETE")
 	admin.HandleFunc("/users", userHandler.Create).Methods("POST")
 
 	r.PathPrefix("/").Handler(http.FileServer(http.Dir("./web")))

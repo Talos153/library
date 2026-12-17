@@ -13,11 +13,12 @@ import (
 )
 
 type BookHandler struct {
-	repo *repository.BookRepository
+	repo      *repository.BookRepository
+	issueRepo *repository.IssueRepository
 }
 
-func NewBookHandler(repo *repository.BookRepository) *BookHandler {
-	return &BookHandler{repo: repo}
+func NewBookHandler(repo *repository.BookRepository, issueRepo *repository.IssueRepository) *BookHandler {
+	return &BookHandler{repo: repo, issueRepo: issueRepo}
 }
 
 func (h *BookHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -165,4 +166,34 @@ func (h *BookHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, existing)
+}
+
+func (h *BookHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	id := mux.Vars(r)["id"]
+
+	existing, err := h.repo.GetByID(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not fetch book")
+		return
+	}
+	if existing == nil {
+		writeError(w, http.StatusNotFound, "Книга не найдена")
+		return
+	}
+
+	hasActive, err := h.issueRepo.HasActiveByBook(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check active issues")
+		return
+	}
+	if hasActive {
+		writeError(w, http.StatusConflict, "Нельзя удалить книгу если её взяли")
+		return
+	}
+
+	if err := h.repo.Delete(id); err != nil {
+		writeError(w, http.StatusInternalServerError, "Нельзя удалить книгу")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

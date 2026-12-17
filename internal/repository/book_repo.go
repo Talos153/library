@@ -111,3 +111,8 @@ func (r *BookRepository) IncrementAvailable(id string) error {
 	)
 	return err
 }
+
+func (r *BookRepository) Delete(id string) error {
+	_, err := r.db.Exec(`DELETE FROM books WHERE id = ?`, id)
+	return err
+}

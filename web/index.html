@@ -63,8 +63,8 @@
     <table>
       <thead>
         <tr>
-            <th>Название</th><th>Автор</th><th>ISBN</th><th>Год</th>
-            <th>Всего</th><th>Доступно</th><th></th>
+          <th>Название</th><th>Автор</th><th>ISBN</th><th>Год</th>
+          <th>Всего</th><th></th>
         </tr>
       </thead>
       <tbody id="booksBody"></tbody>
@@ -201,20 +201,31 @@ async function loadBooks() {
     params.set("limit", "100");
     const data = await api("/books?" + params.toString());
     booksBody.innerHTML = data.items.map(b => {
-      const canTake = b.available > 0 && (!currentUser || currentUser.role !== "admin");
-      const adminQty = currentUser && currentUser.role === "admin"
+      const isAdmin = currentUser && currentUser.role === "admin";
+      const canTake = b.available > 0 && !isAdmin;
+      const adminQty = isAdmin
         ? `<input type="number" min="0" value="${b.quantity}" style="width:60px" onchange="updateQuantity('${b.id}', this.value)">`
         : b.quantity;
+      const adminDelete = isAdmin
+        ? `<button onclick="deleteBook('${b.id}')">Удалить</button>`
+        : "";
       return `<tr>
         <td>${b.title}</td>
         <td>${b.author}</td>
         <td>${b.isbn}</td>
         <td>${b.year}</td>
         <td>${adminQty}</td>
-        <td>${b.available}</td>
-        <td>${canTake ? `<button onclick="takeBook('${b.id}')">Взять</button>` : ""}</td>
+        <td>${canTake ? `<button onclick="takeBook('${b.id}')">Взять</button>` : ""} ${adminDelete}</td>
       </tr>`;
     }).join("");
+  } catch (e) { alert(e.message); }
+}
+
+async function deleteBook(bookId) {
+  if (!confirm("Удалить книгу?")) return;
+  try {
+    await api("/books/" + bookId, "DELETE");
+    loadBooks();
   } catch (e) { alert(e.message); }
 }
 

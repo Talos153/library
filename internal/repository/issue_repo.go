@@ -83,3 +83,15 @@ func (r *IssueRepository) ListActiveBooksByUser(userID string) ([]models.UserBoo
 	}
 	return books, rows.Err()
 }
+
+func (r *IssueRepository) HasActiveByBook(bookID string) (bool, error) {
+	var count int
+	err := r.db.QueryRow(
+		`SELECT COUNT(*) FROM issues WHERE book_id = ? AND return_date IS NULL`,
+		bookID,
+	).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
