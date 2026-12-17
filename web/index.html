@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Библиотека</title>
+<style>
+  body { font-family: sans-serif; max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+  h1, h2, h3 { margin-bottom: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; align-items: center; }
+  input, select, button { padding: 6px 8px; font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+  th, td { border: 1px solid #ccc; padding: 6px; text-align: left; font-size: 14px; }
+  .msg { color: #b00; margin: 8px 0; }
+  .ok { color: #080; }
+  section { margin-bottom: 24px; }
+  .hidden { display: none; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .badge { background: #eee; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="authView">
+  <h1>Библиотека</h1>
+  <section>
+    <h2>Вход</h2>
+    <div class="row">
+      <input id="loginEmail" placeholder="Email">
+      <input id="loginPassword" type="password" placeholder="Пароль">
+      <button onclick="login()">Войти</button>
+    </div>
+    <div id="loginStatus" class="msg"></div>
+  </section>
+  <section>
+    <h2>Регистрация</h2>
+    <div class="row">
+      <input id="regName" placeholder="Имя">
+      <input id="regEmail" placeholder="Email">
+      <input id="regPassword" type="password" placeholder="Пароль">
+      <button onclick="register()">Зарегистрироваться</button>
+    </div>
+    <div id="regStatus" class="msg"></div>
+  </section>
+</div>
+
+<div id="appView" class="hidden">
+  <div class="topbar">
+    <div><h1 style="display:inline">Библиотека</h1> <span id="roleBadge" class="badge"></span></div>
+    <button onclick="logout()">Выйти</button>
+  </div>
+
+  <section>
+    <h2>Поиск книг</h2>
+    <div class="row">
+      <input id="searchQ" placeholder="название или автор">
+      <select id="searchStatus">
+        <option value="Available">Доступные</option>
+        <option value="">Все</option>
+        <option value="Issued">Выданные</option>
+      </select>
+      <button onclick="loadBooks()">Найти</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+            <th>Название</th><th>Автор</th><th>ISBN</th><th>Год</th>
+            <th>Всего</th><th>Доступно</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="booksBody"></tbody>
+    </table>
+  </section>
+
+  <section id="myBooksSection">
+    <h2>Мои книги на руках</h2>
+    <table>
+        <thead>
+          <tr><th>Название</th><th>Автор</th><th>ISBN</th><th>Год</th><th>Срок сдачи</th><th></th></tr>
+        </thead>
+      <tbody id="myBooksBody"></tbody>
+    </table>
+  </section>
+
+  <section id="adminSection" class="hidden">
+    <h2>Администрирование</h2>
+
+    <h3>Добавить книгу</h3>
+    <div class="row">
+      <input id="bookTitle" placeholder="Название">
+      <input id="bookAuthor" placeholder="Автор">
+      <input id="bookISBN" placeholder="ISBN">
+      <input id="bookYear" placeholder="Год" type="number">
+      <input id="bookQuantity" placeholder="количество" type="number" min="1" value="1">
+      <button onclick="createBook()">Создать</button>
+    </div>
+
+    <h3>Создать читателя</h3>
+    <div class="row">
+      <input id="userName" placeholder="Имя">
+      <input id="userEmail" placeholder="Email">
+      <input id="userPassword" type="password" placeholder="Пароль">
+      <select id="userRole">
+        <option value="user">Пользователь</option>
+        <option value="admin">Администратор</option>
+      </select>
+      <button onclick="createUser()">Создать</button>
+    </div>
+  </section>
+</div>
+
+<script>
+let token = localStorage.getItem("token") || "";
+let currentUser = null;
+
+function parseJwt(t) {
+  try {
+    const p = t.split(".")[1];
+    const s = atob(p.replace(/-/g, "+").replace(/_/g, "/"));
+    return JSON.parse(s);
+  } catch (e) { return null; }
+}
+
+function setStatus(el, text, ok) {
+  el.textContent = text;
+  el.className = ok ? "msg ok" : "msg";
+}
+
+async function api(path, method, body) {
+  const headers = {"Content-Type": "application/json"};
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const res = await fetch(path, {
+    method: method || "GET",
+    headers: headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+  if (!res.ok) throw new Error((data && data.error) || res.statusText);
+  return data;
+}
+
+function showAuth() {
+  authView.classList.remove("hidden");
+  appView.classList.add("hidden");
+}
+
+function showApp() {
+  authView.classList.add("hidden");
+  appView.classList.remove("hidden");
+  const c = parseJwt(token);
+  currentUser = c ? {id: c.user_id, role: c.role} : null;
+  roleBadge.textContent = currentUser ? (currentUser.role === "admin" ? "библиотекарь" : "читатель") : "";
+  if (currentUser && currentUser.role === "admin") {
+    adminSection.classList.remove("hidden");
+    myBooksSection.classList.add("hidden");
+  } else {
+    adminSection.classList.add("hidden");
+    myBooksSection.classList.remove("hidden");
+    loadMyBooks();
+  }
+  loadBooks();
+}
+
+async function login() {
+  try {
+    const data = await api("/login", "POST", {
+      email: loginEmail.value,
+      password: loginPassword.value
+    });
+    token = data.token;
+    localStorage.setItem("token", token);
+    showApp();
+  } catch (e) { setStatus(loginStatus, e.message, false); }
+}
+
+async function register() {
+  try {
+    await api("/register", "POST", {
+      name: regName.value,
+      email: regEmail.value,
+      password: regPassword.value
+    });
+    setStatus(regStatus, "Готово, теперь войдите", true);
+    regName.value = regEmail.value = regPassword.value = "";
+  } catch (e) { setStatus(regStatus, e.message, false); }
+}
+
+function logout() {
+  token = "";
+  localStorage.removeItem("token");
+  currentUser = null;
+  showAuth();
+}
+
+async function loadBooks() {
+  try {
+    const params = new URLSearchParams();
+    if (searchQ.value) params.set("q", searchQ.value);
+    if (searchStatus.value) params.set("status", searchStatus.value);
+    params.set("limit", "100");
+    const data = await api("/books?" + params.toString());
+    booksBody.innerHTML = data.items.map(b => {
+      const canTake = b.available > 0 && (!currentUser || currentUser.role !== "admin");
+      const adminQty = currentUser && currentUser.role === "admin"
+        ? `<input type="number" min="0" value="${b.quantity}" style="width:60px" onchange="updateQuantity('${b.id}', this.value)">`
+        : b.quantity;
+      return `<tr>
+        <td>${b.title}</td>
+        <td>${b.author}</td>
+        <td>${b.isbn}</td>
+        <td>${b.year}</td>
+        <td>${adminQty}</td>
+        <td>${b.available}</td>
+        <td>${canTake ? `<button onclick="takeBook('${b.id}')">Взять</button>` : ""}</td>
+      </tr>`;
+    }).join("");
+  } catch (e) { alert(e.message); }
+}
+
+async function updateQuantity(bookId, value) {
+  try {
+    await api("/books/" + bookId, "PUT", { quantity: parseInt(value, 10) });
+    loadBooks();
+    loadMyBooks();
+  } catch (e) {
+    alert(e.message);
+    loadBooks();
+  }
+}
+
+async function takeBook(bookId) {
+  try {
+    await api("/issues", "POST", { book_id: bookId });
+    loadBooks();
+    loadMyBooks();
+  } catch (e) { alert(e.message); }
+}
+
+async function loadMyBooks() {
+  if (!currentUser) return;
+  try {
+    const books = await api("/users/" + currentUser.id + "/books");
+    myBooksBody.innerHTML = books.map(b => `<tr>
+      <td>${b.title}</td>
+      <td>${b.author}</td>
+      <td>${b.isbn}</td>
+      <td>${b.year}</td>
+      <td>${new Date(b.due_date).toLocaleDateString()}</td>
+      <td><button onclick="returnBook('${b.id}')">Вернуть</button></td>
+    </tr>`).join("");
+  } catch (e) { myBooksBody.innerHTML = `<tr><td colspan="6">${e.message}</td></tr>`; }
+}
+
+async function returnBook(bookId) {
+  try {
+    await api("/returns", "POST", { book_id: bookId });
+    loadBooks();
+    loadMyBooks();
+  } catch (e) { alert(e.message); }
+}
+
+async function createBook() {
+  try {
+    await api("/books", "POST", {
+      title: bookTitle.value,
+      author: bookAuthor.value,
+      isbn: bookISBN.value,
+      year: parseInt(bookYear.value, 10),
+      quantity: parseInt(bookQuantity.value, 10)
+    });
+    bookTitle.value = bookAuthor.value = bookISBN.value = bookYear.value = "";
+    bookQuantity.value = 1;
+    loadBooks();
+  } catch (e) { alert(e.message); }
+}
+
+async function createUser() {
+  try {
+    await api("/users", "POST", {
+      name: userName.value,
+      email: userEmail.value,
+      password: userPassword.value,
+      role: userRole.value
+    });
+    userName.value = userEmail.value = userPassword.value = "";
+    alert("Пользователь создан");
+  } catch (e) { alert(e.message); }
+}
+
+if (token) {
+  showApp();
+} else {
+  showAuth();
+}
+</script>
+</body>
+</html>
