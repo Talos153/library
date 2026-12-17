@@ -54,6 +54,7 @@ func main() {
 	authHandler := handler.NewAuthHandler(userRepo, cfg)
 
 	r := mux.NewRouter()
+	r.Use(middleware.Logger(logger))
 
 	r.HandleFunc("/login", authHandler.Login).Methods("POST")
 	r.HandleFunc("/register", authHandler.Register).Methods("POST")
